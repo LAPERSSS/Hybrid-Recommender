@@ -9,6 +9,7 @@ Cara pakai:
 import os
 import pickle
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -238,4 +239,155 @@ st.divider()
 st.caption(
     "Dibangun dengan Streamlit · Dataset MovieLens 1M (GroupLens) · "
     "Model: Biased SVD++ + NeuMF/NCF + Ridge Meta-Stacking"
+)
+
+st.divider()
+
+# ----------------------------------------------------------------------
+# SECTION: TENTANG PENELITIAN / TRAINING
+# ----------------------------------------------------------------------
+st.header("📊 Tentang Penelitian & Training Model")
+st.write(
+    "Bagian ini menunjukkan hasil eksperimen dari penelitian *Hybrid Movie Recommender "
+    "System Using SVD++ and Neural Collaborative Filtering with Ridge Meta-Stacking* "
+    "pada dataset MovieLens 1M."
+)
+
+tab1, tab2, tab3 = st.tabs([
+    "📈 Performa Model",
+    "🏆 Perbandingan dengan Metode Lain",
+    "⚙️ Proses Training",
+])
+
+# --- TAB 1: Component-wise performance (Table 1 di paper) ---
+with tab1:
+    st.subheader("Performa Tiap Komponen pada Test Set")
+
+    perf_df = pd.DataFrame({
+        "Model": ["SVD++", "NCF", "Average Ensemble", "Meta-Stacker (Proposed)"],
+        "RMSE": [0.85251, 0.87346, 0.85130, 0.84264],
+        "MAE": [0.66624, 0.68351, 0.66667, 0.65916],
+    })
+
+    fig, ax = plt.subplots(figsize=(7, 4))
+    x = np.arange(len(perf_df))
+    width = 0.35
+
+    bars1 = ax.bar(x - width / 2, perf_df["RMSE"], width, label="RMSE", color="#4C72B0")
+    bars2 = ax.bar(x + width / 2, perf_df["MAE"], width, label="MAE", color="#DD8452")
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(perf_df["Model"], rotation=15, ha="right")
+    ax.set_ylabel("Skor (semakin rendah semakin baik)")
+    ax.set_title("Performa Komponen Model pada Test Set")
+    ax.legend()
+    ax.bar_label(bars1, fmt="%.4f", fontsize=8, padding=2)
+    ax.bar_label(bars2, fmt="%.4f", fontsize=8, padding=2)
+    ax.set_ylim(0, 1.0)
+    fig.tight_layout()
+    st.pyplot(fig)
+
+    st.dataframe(perf_df, hide_index=True, use_container_width=True)
+
+    st.success(
+        "**Meta-Stacker (model gabungan)** mengungguli kedua model dasarnya (SVD++ dan NCF) "
+        "maupun rata-rata sederhana, baik dari segi RMSE maupun MAE."
+    )
+
+    st.markdown("##### Hasil pada Validation Set (saat memilih meta-stacker)")
+    st.markdown(
+        """
+        - Ridge meta-stacker memilih **α = 10.0** (regularisasi L2)
+        - SVD++ (valid): RMSE = **0.84952**
+        - NCF (valid): RMSE = **0.87057**
+        - Average (valid): RMSE = **0.84845**
+        - Meta-Stacker (valid): RMSE = **0.83923**, MAE = **0.65691**
+        """
+    )
+
+# --- TAB 2: Comparison with previous methods (Table 2 di paper) ---
+with tab2:
+    st.subheader("Perbandingan dengan Metode Lain pada MovieLens 1M")
+
+    comp_df = pd.DataFrame({
+        "Model": ["SVD", "PMF", "NMF", "RecCFSVD++", "Comparative Model (referensi)", "Proposed (Model Ini)"],
+        "RMSE": [0.8860, 0.8855, 0.9200, 0.8716, 0.8528, 0.8426],
+        "MAE": [0.6964, 0.6974, 0.7267, 0.6811, 0.6683, 0.6592],
+    })
+
+    fig2, ax2 = plt.subplots(figsize=(8, 4.5))
+    colors = ["#8C8C8C"] * 5 + ["#2E7D32"]  # highlight model kita dengan warna hijau
+    x2 = np.arange(len(comp_df))
+    bars = ax2.bar(x2, comp_df["RMSE"], color=colors)
+    ax2.set_xticks(x2)
+    ax2.set_xticklabels(comp_df["Model"], rotation=20, ha="right")
+    ax2.set_ylabel("RMSE (semakin rendah semakin baik)")
+    ax2.set_title("Perbandingan RMSE dengan Metode-Metode Sebelumnya")
+    ax2.bar_label(bars, fmt="%.4f", fontsize=8, padding=2)
+    ax2.set_ylim(0, 1.0)
+    fig2.tight_layout()
+    st.pyplot(fig2)
+
+    st.dataframe(comp_df, hide_index=True, use_container_width=True)
+
+    st.info(
+        "Model yang digunakan di demo ini (**Proposed**) mencapai **RMSE 0.8426** dan "
+        "**MAE 0.6592** pada test set, mengungguli seluruh baseline termasuk model "
+        "pembanding pada literatur (RMSE 0.8528, MAE 0.6683)."
+    )
+
+# --- TAB 3: Training process info ---
+with tab3:
+    st.subheader("Proses & Konvergensi Training")
+
+    colA, colB = st.columns(2)
+    with colA:
+        st.metric("RMSE Validasi Terbaik (SVD++)", "0.84952", help="Tercapai setelah 38 epoch training")
+        st.markdown(
+            """
+            **SVD++**
+            - Dilatih selama **38 epoch**
+            - RMSE validasi membaik dari **0.92398 → 0.84952**
+            - Menggunakan bias temporal (40 time bin) + implicit feedback
+            """
+        )
+    with colB:
+        st.metric("RMSE Validasi Terbaik (NCF)", "0.87057", help="Tercapai di epoch 2, lalu early stopping di epoch 9 karena overfitting")
+        st.markdown(
+            """
+            **NeuMF/NCF**
+            - RMSE validasi terbaik **0.87057** (tercapai di **epoch 2**)
+            - Overfitting terdeteksi setelahnya → **early stopping di epoch 9**
+            - Diperkaya fitur genre, tahun rilis, dan demografi user
+            """
+        )
+
+    st.markdown("##### Protokol Split Data (anti-leakage)")
+    st.markdown(
+        """
+        Dataset dibagi menjadi 3 bagian agar evaluasi tetap adil dan bebas dari *information
+        leakage*:
+
+        1. **Train base** — untuk melatih SVD++ dan NCF
+        2. **Valid meta** — data *held-out* untuk melatih Ridge meta-stacker (model dasar
+           tidak pernah melihat data ini saat training)
+        3. **Test** — data yang benar-benar belum pernah dilihat oleh model apa pun,
+           dipakai hanya untuk evaluasi akhir
+        """
+    )
+
+    st.markdown("##### Catatan Praktis")
+    st.markdown(
+        """
+        - Seluruh proses training (SVD++ + NCF + meta-stacking) berjalan **±26 menit di CPU**
+          tanpa GPU.
+        - Hasil tetap bergantung pada split data, seed, dan versi library yang digunakan,
+          sehingga perbandingan lintas penelitian perlu dilakukan secara hati-hati.
+        """
+    )
+
+st.caption(
+    "Sumber data performa: hasil eksperimen pada paper terkait "
+    "(*Hybrid Movie Recommender System Using SVD++ and Neural Collaborative Filtering "
+    "with Ridge Meta-Stacking*, evaluasi pada MovieLens 1M)."
 )
